@@ -148,6 +148,7 @@ import { buildLauncherActions, type LauncherContext } from './workspace/tab-laun
 import { SideChatTab, type ActiveConversationChatState } from './workspace/SideChatTab';
 import { TerminalViewer } from './workspace/TerminalViewer';
 import { CanvasWorkspaceView } from './canvas/CanvasWorkspaceView';
+import { buildCanvasWorkspaceContext, type CanvasArtboardContext } from './canvas/canvas-run-context';
 import {
   pruneResourceTabsForCanvas,
   resolveWorkspaceOpenInCanvasMode,
@@ -2244,6 +2245,17 @@ export function FileWorkspace({
   }, [slideNavRequest]);
 
   const [canvasFocusRequest, setCanvasFocusRequest] = useState<{ file: string; nonce: number } | null>(null);
+  const [canvasArtboardContext, setCanvasArtboardContext] = useState<CanvasArtboardContext>(null);
+  const activeCanvasArtboardContext = isCanvasTabId(activeTab) ? canvasArtboardContext : null;
+  const handleArtboardContextChange = useCallback((next: CanvasArtboardContext) => {
+    setCanvasArtboardContext((current) =>
+      current?.artboardId === next?.artboardId &&
+      current?.title === next?.title &&
+      current?.path === next?.path
+        ? current
+        : next,
+    );
+  }, []);
 
   function openCanvasTab() {
     afterActiveManualEditSettles(() => {
@@ -3718,12 +3730,7 @@ export function FileWorkspace({
       };
     }
     if (isCanvasTabId(activeTab)) {
-      return {
-        id: 'workspace:canvas',
-        kind: 'canvas',
-        label: t('canvas.tabTitle'),
-        tabId: activeTab,
-      };
+      return buildCanvasWorkspaceContext(activeTab, t('canvas.tabTitle'), activeCanvasArtboardContext);
     }
     if (isTerminalTabId(activeTab)) {
       const terminalId = terminalIdFromTabId(activeTab);
@@ -3766,6 +3773,7 @@ export function FileWorkspace({
     }
     return null;
   }, [
+    activeCanvasArtboardContext,
     activeFile,
     activeLiveArtifact,
     activeTab,
@@ -3956,12 +3964,7 @@ export function FileWorkspace({
 
       const name = entry.name;
       if (isCanvasTabId(name)) {
-        push({
-          id: 'workspace:canvas',
-          kind: 'canvas',
-          label: t('canvas.tabTitle'),
-          tabId: name,
-        });
+        push(buildCanvasWorkspaceContext(name, t('canvas.tabTitle'), activeCanvasArtboardContext));
         continue;
       }
 
@@ -4017,6 +4020,7 @@ export function FileWorkspace({
 
     return out;
   }, [
+    activeCanvasArtboardContext,
     browserTabs,
     conversations,
     designSystemProject,
@@ -4791,6 +4795,7 @@ export function FileWorkspace({
             focusRequest={canvasFocusRequest}
             onRefreshFiles={refreshFilesWithoutResult}
             onOpenFileAsTab={(fileName) => openFile(fileName, { forcePersist: true, allowTabInCanvas: true })}
+            onArtboardContextChange={handleArtboardContextChange}
             onSavePreviewComment={onSavePreviewComment}
             onSendBoardCommentAttachments={onSendBoardCommentAttachments}
             renderArtboardFileViewer={(file, options) =>

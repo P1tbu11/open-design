@@ -1705,7 +1705,8 @@ function isStoredWorkspaceContextItem(value: unknown): value is WorkspaceContext
     (record.path === undefined || typeof record.path === 'string') &&
     (record.absolutePath === undefined || typeof record.absolutePath === 'string') &&
     (record.url === undefined || typeof record.url === 'string') &&
-    (record.title === undefined || typeof record.title === 'string')
+    (record.title === undefined || typeof record.title === 'string') &&
+    (record.artboardId === undefined || typeof record.artboardId === 'string')
   );
 }
 

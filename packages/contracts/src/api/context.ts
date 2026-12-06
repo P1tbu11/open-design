@@ -30,6 +30,7 @@ export interface WorkspaceContextItem {
   absolutePath?: string;
   url?: string;
   title?: string;
+  artboardId?: string;
 }
 
 export interface ProjectContextPluginRef {

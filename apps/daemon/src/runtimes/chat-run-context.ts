@@ -1,6 +1,7 @@
 const WORKSPACE_CONTEXT_KINDS = new Set([
   'design-files',
   'design-system',
+  'canvas',
   'file',
   'folder',
   'project',
@@ -20,6 +21,7 @@ export interface WorkspaceContextItem {
   absolutePath?: string;
   url?: string;
   title?: string;
+  artboardId?: string;
 }
 
 export interface RunContextSelection {
@@ -76,11 +78,13 @@ export function normalizeWorkspaceContextItems(items: unknown): WorkspaceContext
     const absolutePath = cleanString(item.absolutePath, 1000);
     const url = cleanString(item.url, 1000);
     const title = cleanString(item.title, 500);
+    const artboardId = cleanString(item.artboardId, 240);
     if (tabId) normalized.tabId = tabId;
     if (pathValue) normalized.path = pathValue;
     if (absolutePath) normalized.absolutePath = absolutePath;
     if (url) normalized.url = url;
     if (title) normalized.title = title;
+    if (artboardId) normalized.artboardId = artboardId;
     out.push(normalized);
   }
   return out;
@@ -198,6 +202,7 @@ function formatWorkspaceContextList(items: WorkspaceContextItem[]) {
         item.absolutePath ? `absolute: \`${item.absolutePath}\`` : null,
         item.url ? `url: ${item.url}` : null,
         item.title ? `title: ${item.title}` : null,
+        item.artboardId ? `artboard: \`${item.artboardId}\`` : null,
         item.tabId ? `tab: \`${item.tabId}\`` : null,
       ].filter(Boolean).join(' | ');
       return `${index + 1}. ${item.kind}: ${item.label} (\`${item.id}\`)${details ? ` — ${details}` : ''}`;
@@ -222,6 +227,11 @@ function renderWorkspaceContextToolHints(items: WorkspaceContextItem[]) {
   if (kinds.has('file') || kinds.has('folder') || kinds.has('design-files')) {
     hints.push(
       '- File and Design Files tabs: use project-relative paths exactly as shown. Read before editing, and keep generated screenshots/briefs/assets in Design Files when the user asks to capture or extract references.',
+    );
+  }
+  if (items.some((item) => item.kind === 'canvas' && item.path)) {
+    hints.push(
+      '- Canvas tabs: the selected artboard is the default target for phrases like "this page" or "this design". Read and edit the file at the project-relative path shown for that artboard.',
     );
   }
   if (kinds.has('project')) {

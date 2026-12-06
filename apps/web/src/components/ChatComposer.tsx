@@ -4404,6 +4404,8 @@ function workspaceContextKindLabel(kind: WorkspaceContextItem['kind'], t: Transl
       return t('chat.designToolbox.context.designFiles');
     case 'design-system':
       return t('chat.designToolbox.context.designSystem');
+    case 'canvas':
+      return t('canvas.tabTitle');
     case 'folder':
       return t('chat.designToolbox.context.folder');
     case 'project':

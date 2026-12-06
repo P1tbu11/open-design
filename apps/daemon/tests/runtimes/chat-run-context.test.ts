@@ -41,6 +41,47 @@ describe('chat run context helpers', () => {
     });
   });
 
+  it('retains the selected canvas artboard and drops unknown kinds', () => {
+    expect(normalizeWorkspaceContextItems([
+      {
+        id: 'workspace:canvas',
+        kind: 'canvas',
+        label: 'Homepage',
+        path: ' foo.html ',
+        title: ' Homepage ',
+        artboardId: ' artboard-1 ',
+      },
+      { kind: 'unknown', id: 'x', label: 'Ignored' },
+    ])).toEqual([
+      {
+        id: 'workspace:canvas',
+        kind: 'canvas',
+        label: 'Homepage',
+        path: 'foo.html',
+        title: 'Homepage',
+        artboardId: 'artboard-1',
+      },
+    ]);
+  });
+
+  it('gives the agent a file target for the selected canvas artboard', () => {
+    const prompt = renderRunContextPrompt({
+      workspaceItems: [{
+        id: 'workspace:canvas',
+        kind: 'canvas',
+        label: 'Homepage',
+        path: 'foo.html',
+        title: 'Homepage',
+        artboardId: 'artboard-1',
+      }],
+    }, {});
+
+    expect(prompt).toContain('path: `foo.html`');
+    expect(prompt).toContain('title: Homepage');
+    expect(prompt).toContain('artboard: `artboard-1`');
+    expect(prompt).toContain('the selected artboard is the default target');
+  });
+
   it('renders selected workspace and connector context for the agent prompt', () => {
     const prompt = renderRunContextPrompt(
       {

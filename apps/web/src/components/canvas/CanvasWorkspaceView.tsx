@@ -66,6 +66,7 @@ import {
   CANVAS_LAYOUT_WORKER_THRESHOLD,
   computeProjectCanvasGridLayoutAsync,
 } from './canvas-layout-worker';
+import type { CanvasArtboardContext } from './canvas-run-context';
 import styles from './CanvasWorkspaceView.module.css';
 
 export interface CanvasFileViewerRenderOptions {
@@ -108,6 +109,7 @@ export interface CanvasWorkspaceViewProps {
   focusRequest?: { file: string; nonce: number } | null;
   onRefreshFiles: () => void;
   onOpenFileAsTab: (fileName: string) => void;
+  onArtboardContextChange: (context: CanvasArtboardContext) => void;
   onSavePreviewComment?: (
     target: PreviewCommentTarget,
     note: string,
@@ -139,6 +141,7 @@ export function CanvasWorkspaceView({
   focusRequest,
   onRefreshFiles,
   onOpenFileAsTab,
+  onArtboardContextChange,
   onSavePreviewComment,
   onSendBoardCommentAttachments,
   renderArtboardFileViewer,
@@ -520,6 +523,16 @@ export function CanvasWorkspaceView({
     () => artboards.find((a) => a.id === selectedArtboardId) ?? artboards[0] ?? null,
     [artboards, selectedArtboardId],
   );
+
+  useEffect(() => {
+    onArtboardContextChange(selectedArtboard ? {
+      artboardId: selectedArtboard.id,
+      title: selectedArtboard.title,
+      path: selectedArtboard.file,
+    } : null);
+  }, [onArtboardContextChange, selectedArtboard]);
+
+  useEffect(() => () => onArtboardContextChange(null), [onArtboardContextChange]);
 
   // Auto-fit once after first manifest + viewport size settle
   useEffect(() => {
