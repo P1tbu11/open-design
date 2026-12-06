@@ -11,6 +11,7 @@ import {
   type DragEvent as ReactDragEvent,
   type CSSProperties,
   type ReactNode,
+  type Ref,
 } from 'react';
 import { Button } from '@open-design/components';
 import { useScrollEdgeFade } from '../hooks/useScrollEdgeFade';
@@ -148,7 +149,7 @@ import { buildLauncherActions, type LauncherContext } from './workspace/tab-laun
 import { SideChatTab, type ActiveConversationChatState } from './workspace/SideChatTab';
 import { TerminalViewer } from './workspace/TerminalViewer';
 import { CanvasWorkspaceView } from './canvas/CanvasWorkspaceView';
-import { buildCanvasWorkspaceContext, type CanvasArtboardContext } from './canvas/canvas-run-context';
+import { canvasWorkspaceItems, type CanvasSelectionContext } from './canvas/canvas-run-context';
 import {
   pruneResourceTabsForCanvas,
   resolveWorkspaceOpenInCanvasMode,
@@ -386,6 +387,8 @@ interface Props {
   onSwitchConversationToCloud?: (conversationId: string, message: ChatMessage) => void;
   chatRecoveryActionsBlockedReason?: RecoveryActionBlockReason | null;
   onActiveContextChange?: (context: WorkspaceContextItem | null) => void;
+  onLiveWorkspaceContextsChange?: (contexts: WorkspaceContextItem[]) => void;
+  removeLiveWorkspaceContextRef?: Ref<(id: string) => void>;
   onWorkspaceContextsChange?: (contexts: WorkspaceContextItem[]) => void;
   messages?: ChatMessage[];
   artifactHtml?: string | null;
@@ -1445,6 +1448,8 @@ export function FileWorkspace({
   onSwitchConversationToCloud,
   chatRecoveryActionsBlockedReason,
   onActiveContextChange,
+  onLiveWorkspaceContextsChange,
+  removeLiveWorkspaceContextRef,
   onWorkspaceContextsChange,
   messages = [],
   fileActionsBefore,
@@ -2245,17 +2250,36 @@ export function FileWorkspace({
   }, [slideNavRequest]);
 
   const [canvasFocusRequest, setCanvasFocusRequest] = useState<{ file: string; nonce: number } | null>(null);
-  const [canvasArtboardContext, setCanvasArtboardContext] = useState<CanvasArtboardContext>(null);
-  const activeCanvasArtboardContext = isCanvasTabId(activeTab) ? canvasArtboardContext : null;
-  const handleArtboardContextChange = useCallback((next: CanvasArtboardContext) => {
-    setCanvasArtboardContext((current) =>
-      current?.artboardId === next?.artboardId &&
-      current?.title === next?.title &&
-      current?.path === next?.path
+  const [canvasSelection, setCanvasSelection] = useState<CanvasSelectionContext>({ artboard: null, picks: [] });
+  const handleArtboardContextChange = useCallback((next: CanvasSelectionContext) => {
+    setCanvasSelection((current) =>
+      current.artboard?.artboardId === next.artboard?.artboardId &&
+      current.artboard?.title === next.artboard?.title &&
+      current.artboard?.path === next.artboard?.path &&
+      current.picks.length === next.picks.length &&
+      current.picks.every((pick, index) => {
+        const candidate = next.picks[index];
+        return candidate?.artboardId === pick.artboardId &&
+          candidate.title === pick.title &&
+          candidate.path === pick.path &&
+          candidate.selector === pick.selector &&
+          candidate.label === pick.label;
+      })
         ? current
         : next,
     );
   }, []);
+  const canvasTabActive = isCanvasTabId(activeTab);
+  const canvasContexts = useMemo(() => canvasWorkspaceItems(
+    CANVAS_TAB_ID,
+    t('canvas.tabTitle'),
+    canvasTabActive ? canvasSelection.artboard : null,
+    canvasTabActive ? canvasSelection.picks : [],
+  ), [canvasSelection, canvasTabActive, t]);
+  const liveWorkspaceContexts = useMemo(
+    () => canvasTabActive ? canvasContexts : [],
+    [canvasContexts, canvasTabActive],
+  );
 
   function openCanvasTab() {
     afterActiveManualEditSettles(() => {
@@ -3730,7 +3754,7 @@ export function FileWorkspace({
       };
     }
     if (isCanvasTabId(activeTab)) {
-      return buildCanvasWorkspaceContext(activeTab, t('canvas.tabTitle'), activeCanvasArtboardContext);
+      return canvasContexts.at(-1) ?? null;
     }
     if (isTerminalTabId(activeTab)) {
       const terminalId = terminalIdFromTabId(activeTab);
@@ -3773,11 +3797,11 @@ export function FileWorkspace({
     }
     return null;
   }, [
-    activeCanvasArtboardContext,
     activeFile,
     activeLiveArtifact,
     activeTab,
     browserTabs,
+    canvasContexts,
     conversations,
     designFilesTabIsEmpty,
     designFilesTabActive,
@@ -3789,7 +3813,8 @@ export function FileWorkspace({
 
   useEffect(() => {
     onActiveContextChange?.(activeWorkspaceContext);
-  }, [activeWorkspaceContext, onActiveContextChange]);
+    onLiveWorkspaceContextsChange?.(liveWorkspaceContexts);
+  }, [activeWorkspaceContext, liveWorkspaceContexts, onActiveContextChange, onLiveWorkspaceContextsChange]);
 
   // Tabs rendered are persisted tabs plus any pending (un-saved) sketches.
   const tabNames = useMemo(() => {
@@ -3964,7 +3989,7 @@ export function FileWorkspace({
 
       const name = entry.name;
       if (isCanvasTabId(name)) {
-        push(buildCanvasWorkspaceContext(name, t('canvas.tabTitle'), activeCanvasArtboardContext));
+        for (const context of canvasContexts) push(context);
         continue;
       }
 
@@ -4020,8 +4045,8 @@ export function FileWorkspace({
 
     return out;
   }, [
-    activeCanvasArtboardContext,
     browserTabs,
+    canvasContexts,
     conversations,
     designSystemProject,
     liveArtifactEntries,
@@ -4796,6 +4821,7 @@ export function FileWorkspace({
             onRefreshFiles={refreshFilesWithoutResult}
             onOpenFileAsTab={(fileName) => openFile(fileName, { forcePersist: true, allowTabInCanvas: true })}
             onArtboardContextChange={handleArtboardContextChange}
+            removeLiveWorkspaceContextRef={removeLiveWorkspaceContextRef}
             onSavePreviewComment={onSavePreviewComment}
             onSendBoardCommentAttachments={onSendBoardCommentAttachments}
             renderArtboardFileViewer={(file, options) =>

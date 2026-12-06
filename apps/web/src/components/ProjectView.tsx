@@ -1706,7 +1706,8 @@ function isStoredWorkspaceContextItem(value: unknown): value is WorkspaceContext
     (record.absolutePath === undefined || typeof record.absolutePath === 'string') &&
     (record.url === undefined || typeof record.url === 'string') &&
     (record.title === undefined || typeof record.title === 'string') &&
-    (record.artboardId === undefined || typeof record.artboardId === 'string')
+    (record.artboardId === undefined || typeof record.artboardId === 'string') &&
+    (record.selector === undefined || typeof record.selector === 'string')
   );
 }
 
@@ -1829,7 +1830,9 @@ function workspaceContextItemEqual(
     (a.path ?? '') === (b.path ?? '') &&
     (a.absolutePath ?? '') === (b.absolutePath ?? '') &&
     (a.url ?? '') === (b.url ?? '') &&
-    (a.title ?? '') === (b.title ?? '')
+    (a.title ?? '') === (b.title ?? '') &&
+    (a.artboardId ?? '') === (b.artboardId ?? '') &&
+    (a.selector ?? '') === (b.selector ?? '')
   );
 }
 
@@ -3577,6 +3580,8 @@ export function ProjectView({
   routeFileNameRef.current = routeFileName;
   const [activeWorkspaceContext, setActiveWorkspaceContext] =
     useState<WorkspaceContextItem | null>(null);
+  const [liveWorkspaceContexts, setLiveWorkspaceContexts] = useState<WorkspaceContextItem[]>([]);
+  const removeLiveWorkspaceContextRef = useRef<((id: string) => void) | null>(null);
   const [workspaceContexts, setWorkspaceContexts] = useState<WorkspaceContextItem[]>([]);
   const tabsLoadedRef = useRef(false);
   const tabsHydratedFromSavedStateRef = useRef(false);
@@ -4989,6 +4994,14 @@ export function ProjectView({
     setActiveWorkspaceContext((current) =>
       workspaceContextItemEqual(current, next) ? current : next,
     );
+  }, []);
+
+  const handleLiveWorkspaceContextsChange = useCallback((next: WorkspaceContextItem[]) => {
+    setLiveWorkspaceContexts((current) => workspaceContextItemsEqual(current, next) ? current : next);
+  }, []);
+
+  const handleRemoveLiveWorkspaceContext = useCallback((id: string) => {
+    removeLiveWorkspaceContextRef.current?.(id);
   }, []);
 
   const handleWorkspaceContextsChange = useCallback((next: WorkspaceContextItem[]) => {
@@ -15813,6 +15826,8 @@ export function ProjectView({
               projectMetadata={currentProject.metadata}
               onProjectMetadataChange={onProjectChange}
               activeWorkspaceContext={activeWorkspaceContext}
+              liveWorkspaceContexts={liveWorkspaceContexts}
+              onRemoveLiveWorkspaceContext={handleRemoveLiveWorkspaceContext}
               initialWorkspaceContexts={initialWorkspaceContexts}
               workspaceContexts={workspaceContexts}
               currentSkillId={project.skillId}
@@ -16015,6 +16030,8 @@ export function ProjectView({
             conversationBusy: false,
           })}
           onActiveContextChange={handleActiveWorkspaceContextChange}
+          onLiveWorkspaceContextsChange={handleLiveWorkspaceContextsChange}
+          removeLiveWorkspaceContextRef={removeLiveWorkspaceContextRef}
           onWorkspaceContextsChange={handleWorkspaceContextsChange}
           messages={messages}
           artifactHtml={artifact?.html}

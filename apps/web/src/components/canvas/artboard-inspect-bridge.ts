@@ -154,19 +154,11 @@ export function buildCanvasArtboardSrcdoc(
     if (data.artboardId !== ARTBOARD_ID) return;
     if (data.type === 'od-canvas:pick-at' || data.type === 'od-canvas:hover-at') {
       var el = document.elementFromPoint(data.x, data.y);
-      if (!el || el === document.documentElement || el === document.body) {
-        window.parent.postMessage({
-          type: data.type === 'od-canvas:pick-at' ? 'od-canvas:element-picked' : 'od-canvas:element-hovered',
-          artboardId: ARTBOARD_ID,
-          element: null
-        }, '*');
-        return;
-      }
-      var info = describeElement(el);
       window.parent.postMessage({
         type: data.type === 'od-canvas:pick-at' ? 'od-canvas:element-picked' : 'od-canvas:element-hovered',
         artboardId: ARTBOARD_ID,
-        element: info
+        additive: data.additive === true,
+        element: !el || el === document.documentElement || el === document.body ? null : describeElement(el)
       }, '*');
     } else if (data.type === 'od-canvas:toggle-tweaks') {
       var panel = document.querySelector('.tw-panel');

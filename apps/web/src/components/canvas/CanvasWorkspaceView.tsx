@@ -2,11 +2,13 @@ import {
   startTransition,
   useCallback,
   useEffect,
+  useImperativeHandle,
   useMemo,
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
+  type Ref,
 } from 'react';
 import { Button } from '@open-design/components';
 import {
@@ -66,7 +68,8 @@ import {
   CANVAS_LAYOUT_WORKER_THRESHOLD,
   computeProjectCanvasGridLayoutAsync,
 } from './canvas-layout-worker';
-import type { CanvasArtboardContext } from './canvas-run-context';
+import { canvasPickWorkspaceId, type CanvasSelectionContext } from './canvas-run-context';
+import { nextPickedElements } from './canvas-selection';
 import styles from './CanvasWorkspaceView.module.css';
 
 export interface CanvasFileViewerRenderOptions {
@@ -81,6 +84,8 @@ export interface CanvasFileViewerRenderOptions {
 
 const EMPTY_ANNOTATIONS: readonly CanvasArtboardLocalAnnotation[] = [];
 const EMPTY_COMMENTS: readonly PreviewComment[] = [];
+const EMPTY_PICKS: readonly CanvasPickedElement[] = [];
+const EMPTY_SELECTION: CanvasSelectionContext = { artboard: null, picks: [] };
 const VIEWPORT_OVERSCAN_PX = 480;
 const GESTURE_SETTLE_MS = 140;
 
@@ -109,7 +114,8 @@ export interface CanvasWorkspaceViewProps {
   focusRequest?: { file: string; nonce: number } | null;
   onRefreshFiles: () => void;
   onOpenFileAsTab: (fileName: string) => void;
-  onArtboardContextChange: (context: CanvasArtboardContext) => void;
+  onArtboardContextChange: (context: CanvasSelectionContext) => void;
+  removeLiveWorkspaceContextRef?: Ref<(id: string) => void>;
   onSavePreviewComment?: (
     target: PreviewCommentTarget,
     note: string,
@@ -142,6 +148,7 @@ export function CanvasWorkspaceView({
   onRefreshFiles,
   onOpenFileAsTab,
   onArtboardContextChange,
+  removeLiveWorkspaceContextRef,
   onSavePreviewComment,
   onSendBoardCommentAttachments,
   renderArtboardFileViewer,
@@ -159,7 +166,7 @@ export function CanvasWorkspaceView({
   const [selectedArtboardId, setSelectedArtboardId] = useState<string | null>(null);
   const [selectedTileFile, setSelectedTileFile] = useState<string | null>(null);
   const [assetGridOffsets, setAssetGridOffsets] = useState<Record<string, { x: number; y: number }>>({});
-  const [pickedElement, setPickedElement] = useState<CanvasPickedElement | null>(null);
+  const [pickedElements, setPickedElements] = useState<CanvasPickedElement[]>([]);
   const [activeTool, setActiveTool] = useState<CanvasTool>('select');
   const [interactiveMode, setInteractiveMode] = useState(false);
   const [singleModeEditExitNonce, setSingleModeEditExitNonce] = useState(0);
@@ -322,7 +329,7 @@ export function CanvasWorkspaceView({
   // Reset auto-fit when switching project
   useEffect(() => {
     hasAutoFittedRef.current = false;
-    setPickedElement(null);
+    setPickedElements([]);
     setSelectedTileFile(null);
     setAssetGridOffsets({});
     setAnnotations([]);
@@ -524,15 +531,57 @@ export function CanvasWorkspaceView({
     [artboards, selectedArtboardId],
   );
 
-  useEffect(() => {
-    onArtboardContextChange(selectedArtboard ? {
-      artboardId: selectedArtboard.id,
-      title: selectedArtboard.title,
-      path: selectedArtboard.file,
-    } : null);
-  }, [onArtboardContextChange, selectedArtboard]);
+  const artboardsById = useMemo(
+    () => new Map(artboards.map((artboard) => [artboard.id, artboard])),
+    [artboards],
+  );
+  const pickedElement = pickedElements.at(-1) ?? null;
+  const pickedArtboard = pickedElement ? artboardsById.get(pickedElement.artboardId) : undefined;
+  const pickedElementsByArtboard = useMemo(() => {
+    const groups = new Map<string, CanvasPickedElement[]>();
+    for (const pick of pickedElements) {
+      const group = groups.get(pick.artboardId);
+      if (group) group.push(pick);
+      else groups.set(pick.artboardId, [pick]);
+    }
+    return groups;
+  }, [pickedElements]);
 
-  useEffect(() => () => onArtboardContextChange(null), [onArtboardContextChange]);
+  useEffect(() => {
+    setPickedElements((current) => current.every((pick) => artboardsById.has(pick.artboardId))
+      ? current
+      : current.filter((pick) => artboardsById.has(pick.artboardId)));
+  }, [artboardsById]);
+
+  useEffect(() => {
+    onArtboardContextChange({
+      artboard: selectedArtboard ? {
+        artboardId: selectedArtboard.id,
+        title: selectedArtboard.title,
+        path: selectedArtboard.file,
+      } : null,
+      picks: pickedElements.flatMap((pick) => {
+        const artboard = artboardsById.get(pick.artboardId);
+        return artboard ? [{
+          artboardId: artboard.id,
+          title: artboard.title,
+          path: artboard.file,
+          selector: pick.selector,
+          label: pick.label,
+        }] : [];
+      }),
+    });
+  }, [artboardsById, onArtboardContextChange, pickedElements, selectedArtboard]);
+
+  useEffect(() => () => onArtboardContextChange(EMPTY_SELECTION), [onArtboardContextChange]);
+
+  const removeLiveWorkspaceContext = useCallback((id: string) => {
+    setPickedElements((current) => {
+      const next = current.filter((pick) => canvasPickWorkspaceId(pick.artboardId, pick.selector) !== id);
+      return next.length === current.length ? current : next;
+    });
+  }, []);
+  useImperativeHandle(removeLiveWorkspaceContextRef, () => removeLiveWorkspaceContext, [removeLiveWorkspaceContext]);
 
   // Auto-fit once after first manifest + viewport size settle
   useEffect(() => {
@@ -651,7 +700,7 @@ export function CanvasWorkspaceView({
           break;
         }
         case 'escape':
-          setPickedElement(null);
+          setPickedElements([]);
           setPendingComment(null);
           setActiveTool('select');
           setPageMenuOpen(false);
@@ -847,9 +896,8 @@ export function CanvasWorkspaceView({
       return;
     }
 
-    // Clicking empty background deselects picked element
-    if (e.target === e.currentTarget) {
-      setPickedElement(null);
+    if (e.target === e.currentTarget && !e.shiftKey) {
+      setPickedElements([]);
     }
   };
 
@@ -1018,7 +1066,6 @@ export function CanvasWorkspaceView({
     setSelectedArtboardId(artboardId);
     setInteractiveMode(false);
     setPendingComment(null);
-    setPickedElement(null);
     setZoomMenuOpen(false);
     setSingleZoomMode(defaultSingleArtboardDetailZoomMode());
     setSinglePercentMenuOpen(false);
@@ -1084,7 +1131,7 @@ export function CanvasWorkspaceView({
       elementId: `canvas:${artboard.id}:${Math.round(localX)},${Math.round(localY)}`,
       selector: pickedElement?.artboardId === artboard.id ? pickedElement.selector : 'body',
       label: pickedElement?.artboardId === artboard.id
-        ? `${artboard.title} › ${pickedElement.label}`
+        ? `${pickedElement.label} · ${artboard.title}`
         : `${artboard.title} (${artboard.width}×${artboard.height})`,
       text: pickedElement?.artboardId === artboard.id ? pickedElement.text : '',
       position,
@@ -1116,7 +1163,7 @@ export function CanvasWorkspaceView({
 
   const handleAskAi = useCallback(
     (promptText: string) => {
-      const targetArtboard = selectedArtboard ?? artboards[0] ?? null;
+      const targetArtboard = pickedArtboard ?? selectedArtboard;
       const annotationSummary =
         annotations.length > 0
           ? ` [${annotations.length} canvas annotation(s)]`
@@ -1136,7 +1183,7 @@ export function CanvasWorkspaceView({
           filePath: targetArtboard.file,
           elementId: pickedElement?.selector || `canvas:${targetArtboard.id}`,
           label: pickedElement
-            ? `${targetArtboard.title} › ${pickedElement.label}`
+            ? `${pickedElement.label} · ${targetArtboard.title}`
             : `${targetArtboard.title} (${targetArtboard.width}×${targetArtboard.height})`,
           selector: pickedElement?.selector || 'body',
           comment: `${note}${annotationSummary}`,
@@ -1174,7 +1221,7 @@ export function CanvasWorkspaceView({
         );
       }
     },
-    [annotations.length, artboards, onSendBoardCommentAttachments, pickedElement, selectedArtboard],
+    [annotations.length, onSendBoardCommentAttachments, pickedArtboard, pickedElement, selectedArtboard],
   );
 
   // Comments indexed by filePath for pin rendering
@@ -1191,14 +1238,21 @@ export function CanvasWorkspaceView({
 
   const handleSelectArtboard = useCallback((id: string) => {
     setSelectedArtboardId(id);
-    setPickedElement((prev) => (prev && prev.artboardId !== id ? null : prev));
+  }, []);
+
+  const handlePickElement = useCallback((element: CanvasPickedElement | null, meta?: { additive?: boolean }) => {
+    const additive = meta?.additive ?? false;
+    if (!element && additive) return;
+    setPickedElements((current) => nextPickedElements(current, element
+      ? { type: 'select-element', element, additive }
+      : { type: 'select-artboard', additive }));
   }, []);
 
   const handleSelectChildTile = useCallback(
     (artboardId: string, child: CanvasArtboardChild) => {
       setSelectedArtboardId(artboardId);
       setSelectedTileFile(child.file);
-      setPickedElement(null);
+      setPickedElements([]);
     },
     [],
   );
@@ -1560,15 +1614,13 @@ export function CanvasWorkspaceView({
                     selected={isSelected}
                     interactiveMode={interactiveMode}
                     activeTool={activeTool}
-                    pickedElement={
-                      pickedElement?.artboardId === artboard.id ? pickedElement : null
-                    }
+                    pickedElements={pickedElementsByArtboard.get(artboard.id) ?? EMPTY_PICKS}
                     comments={artboardComments}
                     readOnly={readOnly}
                     onSelect={handleSelectArtboard}
                     onSelectChildTile={handleSelectChildTile}
                     onFocusChildTile={handleFocusChildTile}
-                    onPickElement={setPickedElement}
+                    onPickElement={handlePickElement}
                     onFocusSingle={handleFocusSingle}
                     onExportArtboard={handleExportSingleArtboard}
                     onRemoveArtboard={handleRemoveArtboard}
@@ -1854,7 +1906,7 @@ export function CanvasWorkspaceView({
         <CanvasToolbarCapsule
           activeTool={activeTool}
           viewMode={viewMode}
-          selectedArtboard={selectedArtboard}
+          selectedArtboard={pickedArtboard ?? selectedArtboard}
           pickedElement={pickedElement}
           annotationCount={annotations.length}
           readOnly={readOnly}

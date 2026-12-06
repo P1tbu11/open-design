@@ -99,6 +99,7 @@ import {
   type InlineMentionEntity,
 } from '../utils/inlineMentions';
 import { workspaceContextLinkedDir, workspaceContextLinkedDirs } from './workspace-context';
+import { CANVAS_PAGE_WORKSPACE_ID } from './canvas/canvas-run-context';
 import { useProjectCollabContext } from '../collab/collab-context';
 import {
   LexicalComposerInput,
@@ -410,6 +411,8 @@ interface Props {
   // shadow the change (e.g. the working-dir label never updating).
   onProjectMetadataChange?: (updated: Project) => void;
   activeWorkspaceContext?: WorkspaceContextItem | null;
+  liveWorkspaceContexts?: WorkspaceContextItem[];
+  onRemoveLiveWorkspaceContext?: (id: string) => void;
   initialWorkspaceContexts?: WorkspaceContextItem[];
   workspaceContexts?: WorkspaceContextItem[];
   // BYOK image-model picker shown above the textarea for protocols that
@@ -638,6 +641,8 @@ export const ChatComposer = forwardRef<ChatComposerHandle, Props>(
       projectMetadata,
       onProjectMetadataChange,
       activeWorkspaceContext = null,
+      liveWorkspaceContexts,
+      onRemoveLiveWorkspaceContext,
       initialWorkspaceContexts = [],
       workspaceContexts = [],
       byokApiProtocol,
@@ -984,10 +989,13 @@ export const ChatComposer = forwardRef<ChatComposerHandle, Props>(
         seen.add(key);
         out.push(item);
       };
+      for (const item of liveWorkspaceContexts ?? []) {
+        if (item.id !== dismissedWorkspaceContextId) push(item);
+      }
       push(visibleWorkspaceContext);
       for (const item of stagedWorkspaceContexts) push(item);
       return out;
-    }, [stagedWorkspaceContexts, visibleWorkspaceContext]);
+    }, [dismissedWorkspaceContextId, liveWorkspaceContexts, stagedWorkspaceContexts, visibleWorkspaceContext]);
     const selectedWorkspaceContextDirs = useMemo<string[]>(
       () => workspaceContextLinkedDirs(selectedWorkspaceContexts),
       [selectedWorkspaceContexts],
@@ -2313,6 +2321,10 @@ export const ChatComposer = forwardRef<ChatComposerHandle, Props>(
       return true;
     }
 
+    function isLiveWorkspaceContext(id: string) {
+      return id !== CANVAS_PAGE_WORKSPACE_ID && liveWorkspaceContexts?.some((item) => item.id === id);
+    }
+
     async function removeWorkspaceContext(id: string) {
       trackComposerBar({ element: 'context_remove', resource_kind: 'workspace', resource_id: id });
       const workspaceItem = selectedWorkspaceContexts.find((item) => item.id === id) ?? null;
@@ -2320,7 +2332,8 @@ export const ChatComposer = forwardRef<ChatComposerHandle, Props>(
       if (trackedLinkedDir && !(await removeTrackedWorkspaceLinkedDir(id, trackedLinkedDir))) {
         return;
       }
-      if (visibleWorkspaceContext?.id === id) setDismissedWorkspaceContextId(id);
+      if (onRemoveLiveWorkspaceContext && isLiveWorkspaceContext(id)) onRemoveLiveWorkspaceContext(id);
+      else if (visibleWorkspaceContext?.id === id) setDismissedWorkspaceContextId(id);
       setStagedWorkspaceContexts((prev) => prev.filter((item) => item.id !== id));
       if (!trackedLinkedDir) {
         setWorkspaceLinkedDirAdds((current) => {
@@ -3158,11 +3171,13 @@ export const ChatComposer = forwardRef<ChatComposerHandle, Props>(
     }
 
     function insertWorkspaceMention(item: WorkspaceContextItem) {
-      setStagedWorkspaceContexts((current) =>
-        current.some((candidate) => candidate.id === item.id)
-          ? current
-          : [...current, item],
-      );
+      if (!isLiveWorkspaceContext(item.id)) {
+        setStagedWorkspaceContexts((current) =>
+          current.some((candidate) => candidate.id === item.id)
+            ? current
+            : [...current, item],
+        );
+      }
       editorRef.current?.insertMention({
         token: inlineMentionToken(item.label),
         entity: { id: item.id, kind: 'workspace', label: item.label },
@@ -4503,10 +4518,17 @@ function StagedRunContexts({
           workspaceItem.id === currentWorkspaceContextId
             ? t('fileViewer.versions.current')
             : workspaceContextKindLabel(workspaceItem.kind, t);
+        const isCanvasElement = workspaceItem.kind === 'canvas' && Boolean(workspaceItem.selector);
         return (
           <div
             key={workspaceItem.id}
-            className={`staged-chip staged-context staged-context--workspace staged-context--workspace-${workspaceItem.kind}`}
+            className={[
+              'staged-chip',
+              'staged-context',
+              'staged-context--workspace',
+              `staged-context--workspace-${workspaceItem.kind}`,
+              isCanvasElement ? 'staged-context--canvas-element' : '',
+            ].filter(Boolean).join(' ')}
           >
             <span className="staged-icon" aria-hidden>
               <Icon name={workspaceContextIcon(workspaceItem)} size={12} />

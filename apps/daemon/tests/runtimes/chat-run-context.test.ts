@@ -82,6 +82,30 @@ describe('chat run context helpers', () => {
     expect(prompt).toContain('the selected artboard is the default target');
   });
 
+  it('keeps canvas element selectors and tells the agent what to edit', () => {
+    const item = {
+      id: 'workspace:canvas:element:artboard-1:%23title',
+      kind: 'canvas',
+      label: 'Title · Homepage',
+      path: 'foo.html',
+      artboardId: 'artboard-1',
+      selector: ' #title ',
+    };
+
+    expect(normalizeWorkspaceContextItems([item])).toEqual([{ ...item, selector: '#title' }]);
+
+    const prompt = renderRunContextPrompt({
+      workspaceItems: [item, { ...item, id: 'button', selector: '#button' }],
+    }, {});
+    expect(prompt).toContain('selector: `#title`');
+    expect(prompt).toContain('selector: `#button`');
+    expect(prompt).toContain('the selected artboard is the default target');
+    const elementHints = prompt.split('\n').filter((line) => line.includes('"this element" or "these"'));
+    expect(elementHints).toHaveLength(1);
+    expect(elementHints[0]).toContain('project-relative path');
+    expect(elementHints[0]).toContain('edit the node with that selector');
+  });
+
   it('renders selected workspace and connector context for the agent prompt', () => {
     const prompt = renderRunContextPrompt(
       {

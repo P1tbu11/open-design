@@ -31,6 +31,7 @@ export interface WorkspaceContextItem {
   url?: string;
   title?: string;
   artboardId?: string;
+  selector?: string;
 }
 
 export interface ProjectContextPluginRef {

@@ -73,13 +73,13 @@ interface CanvasArtboardFrameProps {
   selected: boolean;
   interactiveMode: boolean;
   activeTool: CanvasTool;
-  pickedElement: CanvasPickedElement | null;
+  pickedElements: readonly CanvasPickedElement[];
   comments: readonly PreviewComment[];
   readOnly: boolean;
   onSelect: (artboardId: string) => void;
   onSelectChildTile?: (artboardId: string, child: CanvasArtboardChild) => void;
   onFocusChildTile?: (artboardId: string, child: CanvasArtboardChild) => void;
-  onPickElement: (element: CanvasPickedElement | null) => void;
+  onPickElement: (element: CanvasPickedElement | null, meta?: { additive?: boolean }) => void;
   onFocusSingle: (artboardId: string) => void;
   onExportArtboard: (artboard: CanvasArtboard) => void;
   onRemoveArtboard: (artboard: CanvasArtboard) => void;
@@ -251,7 +251,7 @@ export const CanvasArtboardFrame = memo(function CanvasArtboardFrame({
   selected,
   interactiveMode,
   activeTool,
-  pickedElement,
+  pickedElements,
   comments,
   readOnly,
   onSelect,
@@ -322,6 +322,7 @@ export const CanvasArtboardFrame = memo(function CanvasArtboardFrame({
           data.element
             ? normalizePickedElementToArtboard(data.element, artboard)
             : null,
+          { additive: data.additive === true },
         );
       }
     };
@@ -334,6 +335,7 @@ export const CanvasArtboardFrame = memo(function CanvasArtboardFrame({
     if ((e.target as HTMLElement).closest('button, input')) return;
     e.stopPropagation();
     onSelect(artboard.id);
+    if (!selected && !e.shiftKey) onPickElement(null);
     const startClientX = e.clientX;
     const startClientY = e.clientY;
     const startX = artboard.x;
@@ -427,11 +429,13 @@ export const CanvasArtboardFrame = memo(function CanvasArtboardFrame({
     const pt = localPointFromEvent(e);
     if (activeTool === 'comment') {
       onSelect(artboard.id);
+      if (!selected) onPickElement(null);
       onCommentClick(artboard, pt.x, pt.y);
       return;
     }
     if (activeTool === 'text') {
       onSelect(artboard.id);
+      if (!selected) onPickElement(null);
       onTextEditRequest(artboard, isAssetGrid);
       return;
     }
@@ -439,19 +443,17 @@ export const CanvasArtboardFrame = memo(function CanvasArtboardFrame({
     // selected picks the exact element under the cursor inside the iframe.
     if (!selected) {
       onSelect(artboard.id);
-      onPickElement(null);
+      if (!e.shiftKey) onPickElement(null);
       return;
     }
     iframeRef.current?.contentWindow?.postMessage(
-      { type: 'od-canvas:pick-at', artboardId: artboard.id, x: pt.x, y: pt.y },
+      { type: 'od-canvas:pick-at', artboardId: artboard.id, x: pt.x, y: pt.y, additive: e.shiftKey },
       '*',
     );
   };
 
-  const handleOverlayDoubleClick = (e: ReactPointerEvent<HTMLDivElement> | React.MouseEvent<HTMLDivElement>) => {
-    if (activeTool !== 'select') return;
+  const handleOverlayDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
     e.stopPropagation();
-    onFocusSingle(artboard.id);
   };
 
   const commitTitle = () => {
@@ -705,7 +707,7 @@ export const CanvasArtboardFrame = memo(function CanvasArtboardFrame({
           />
         ) : null}
 
-        {hoveredElement && (!pickedElement || pickedElement.selector !== hoveredElement.selector) ? (
+        {hoveredElement && !pickedElements.some((pick) => pick.selector === hoveredElement.selector) ? (
           <div
             className={styles.elementHoverBox}
             style={{
@@ -717,8 +719,9 @@ export const CanvasArtboardFrame = memo(function CanvasArtboardFrame({
           />
         ) : null}
 
-        {pickedElement && pickedElement.artboardId === artboard.id ? (
+        {pickedElements.map((pickedElement) => (
           <div
+            key={pickedElement.selector}
             className={styles.elementSelectBox}
             data-testid="canvas-picked-element-box"
             style={{
@@ -736,7 +739,7 @@ export const CanvasArtboardFrame = memo(function CanvasArtboardFrame({
               {pickedElement.label} · {pickedElement.rect.width}×{pickedElement.rect.height}
             </span>
           </div>
-        ) : null}
+        ))}
 
         {comments.map((comment, idx) => (
           <button

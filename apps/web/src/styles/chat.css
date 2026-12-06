@@ -2694,10 +2694,10 @@ body:has(.manual-edit-workspace) .chat-composer-fixed-layer {
 .staged-context-row {
   padding-top: 2px;
 }
-.chat-composer-fixed-layer .staged-context-row:has(> .staged-context--workspace):not(:has(> :not(.staged-context--workspace))) {
+.chat-composer-fixed-layer .staged-context-row:has(> .staged-context--workspace):not(:has(> :not(.staged-context--workspace))):not(:has(> .staged-context--canvas-element)) {
   display: none;
 }
-.chat-composer-fixed-layer .staged-context--workspace {
+.chat-composer-fixed-layer .staged-context--workspace:not(.staged-context--canvas-element) {
   display: none;
 }
 .staged-context-picker {
@@ -2738,6 +2738,18 @@ body:has(.manual-edit-workspace) .chat-composer-fixed-layer {
 .staged-context .staged-icon svg {
   width: 8px;
   height: 8px;
+}
+.staged-context--canvas-element {
+  max-width: min(240px, 100%);
+  border-radius: var(--radius-pill, 999px);
+  background: color-mix(in srgb, var(--accent) 16%, var(--bg-panel));
+  border-color: color-mix(in srgb, var(--accent) 38%, var(--border));
+}
+.staged-context--canvas-element .staged-context-kind {
+  display: none;
+}
+.staged-context--canvas-element .staged-name {
+  max-width: 190px;
 }
 /* Skill chips (设计百宝箱 picks): icon-less pill with a touch more air on
    every side than the compact 22px context chips (dogfood 2026-07-28). */

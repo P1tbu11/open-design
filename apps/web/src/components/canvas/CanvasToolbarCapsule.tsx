@@ -102,7 +102,7 @@ export function CanvasToolbarCapsule({
   };
 
   const contextLabel = pickedElement
-    ? `${selectedArtboard?.title ?? pickedElement.file} › ${pickedElement.label}`
+    ? `${pickedElement.label} · ${selectedArtboard?.title ?? pickedElement.file}`
     : selectedArtboard
       ? `${selectedArtboard.title} (${selectedArtboard.width}×${selectedArtboard.height})`
       : t('canvas.wholeCanvasContext');

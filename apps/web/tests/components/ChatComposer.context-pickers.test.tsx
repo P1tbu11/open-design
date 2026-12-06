@@ -352,6 +352,52 @@ describe('ChatComposer context pickers', () => {
     expect(meta?.context?.workspaceItems).toEqual([browserContext]);
   });
 
+  it('sends each live canvas pick once and removes picks through the canvas owner', async () => {
+    const title = {
+      id: 'workspace:canvas:element:home:%23title',
+      kind: 'canvas' as const,
+      label: 'Title · Homepage',
+      path: 'index.html',
+      selector: '#title',
+    };
+    const button = {
+      ...title,
+      id: 'workspace:canvas:element:home:%23button',
+      label: 'Button · Homepage',
+      selector: '#button',
+    };
+    const onSend = vi.fn();
+    const onRemoveLiveWorkspaceContext = vi.fn();
+    const props = { activeWorkspaceContext: button, onSend, onRemoveLiveWorkspaceContext };
+    const view = renderComposer({ ...props, liveWorkspaceContexts: [title, button] });
+    await flushMounts();
+
+    expect(screen.getAllByLabelText('Remove Button · Homepage')).toHaveLength(1);
+    expect(screen.getByText('Title · Homepage').closest('.staged-context--canvas-element')).toBeTruthy();
+    expect(screen.getByText('Button · Homepage').closest('.staged-context--canvas-element')).toBeTruthy();
+    await typeAndSettle('Edit these.');
+    fireEvent.click(screen.getByTestId('chat-send'));
+    await waitFor(() => expect(onSend).toHaveBeenCalledOnce());
+    expect(onSend.mock.calls[0]?.[3]?.context?.workspaceItems).toEqual([title, button]);
+
+    fireEvent.click(screen.getByLabelText('Remove Title · Homepage'));
+    expect(onRemoveLiveWorkspaceContext).toHaveBeenCalledWith(title.id);
+    view.rerender(composerElement({ ...props, liveWorkspaceContexts: [button] }));
+    expect(screen.queryByLabelText('Remove Title · Homepage')).toBeNull();
+    expect(screen.getByLabelText('Remove Button · Homepage')).toBeTruthy();
+  });
+
+  it('dismisses the canvas page chip without removing a live pick', async () => {
+    const page = { id: 'workspace:canvas', kind: 'canvas' as const, label: 'Homepage' };
+    const onRemoveLiveWorkspaceContext = vi.fn();
+    renderComposer({ activeWorkspaceContext: page, liveWorkspaceContexts: [page], onRemoveLiveWorkspaceContext });
+    await flushMounts();
+
+    fireEvent.click(screen.getByLabelText('Remove Homepage'));
+    expect(screen.queryByLabelText('Remove Homepage')).toBeNull();
+    expect(onRemoveLiveWorkspaceContext).not.toHaveBeenCalled();
+  });
+
   it('opens the @ panel even when every source is empty', async () => {
     plugins = [];
     skills = [];

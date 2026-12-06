@@ -22,6 +22,7 @@ export interface WorkspaceContextItem {
   url?: string;
   title?: string;
   artboardId?: string;
+  selector?: string;
 }
 
 export interface RunContextSelection {
@@ -79,12 +80,14 @@ export function normalizeWorkspaceContextItems(items: unknown): WorkspaceContext
     const url = cleanString(item.url, 1000);
     const title = cleanString(item.title, 500);
     const artboardId = cleanString(item.artboardId, 240);
+    const selector = cleanString(item.selector, 240);
     if (tabId) normalized.tabId = tabId;
     if (pathValue) normalized.path = pathValue;
     if (absolutePath) normalized.absolutePath = absolutePath;
     if (url) normalized.url = url;
     if (title) normalized.title = title;
     if (artboardId) normalized.artboardId = artboardId;
+    if (selector) normalized.selector = selector;
     out.push(normalized);
   }
   return out;
@@ -203,6 +206,7 @@ function formatWorkspaceContextList(items: WorkspaceContextItem[]) {
         item.url ? `url: ${item.url}` : null,
         item.title ? `title: ${item.title}` : null,
         item.artboardId ? `artboard: \`${item.artboardId}\`` : null,
+        item.selector ? `selector: \`${item.selector}\`` : null,
         item.tabId ? `tab: \`${item.tabId}\`` : null,
       ].filter(Boolean).join(' | ');
       return `${index + 1}. ${item.kind}: ${item.label} (\`${item.id}\`)${details ? ` — ${details}` : ''}`;
@@ -232,6 +236,11 @@ function renderWorkspaceContextToolHints(items: WorkspaceContextItem[]) {
   if (items.some((item) => item.kind === 'canvas' && item.path)) {
     hints.push(
       '- Canvas tabs: the selected artboard is the default target for phrases like "this page" or "this design". Read and edit the file at the project-relative path shown for that artboard.',
+    );
+  }
+  if (items.some((item) => item.kind === 'canvas' && item.selector)) {
+    hints.push(
+      '- Canvas elements: use the selected elements as the target for "this element" or "these". For each target, read the file at the project-relative path shown and edit the node with that selector.',
     );
   }
   if (kinds.has('project')) {
